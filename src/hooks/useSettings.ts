@@ -7,6 +7,8 @@ export type Settings = {
   downloadAudio: boolean
   invidiousInstance: string
   volume: number
+  maxDuration: number // Duration in seconds, 0 = unlimited
+  searchResultLimit: number // Number of results to fetch from YouTube
 }
 
 export const defaultSettings = {
@@ -14,7 +16,9 @@ export const defaultSettings = {
   useYtDlp: false,
   downloadAudio: false,
   invidiousInstance: 'https://inv.tux.pizza',
-  volume: 1
+  volume: 1,
+  maxDuration: 3600, // 60 minutes default
+  searchResultLimit: 25 // 25 results default
 }
 
 export const useSettings = () => {
@@ -68,6 +72,12 @@ export const useSettings = () => {
   function setVolume(value: Settings['volume']) {
     updateSettings('volume', value)
   }
+  function setMaxDuration(value: Settings['maxDuration']) {
+    updateSettings('maxDuration', value)
+  }
+  function setSearchResultLimit(value: Settings['searchResultLimit']) {
+    updateSettings('searchResultLimit', value)
+  }
 
   return {
     settings,
@@ -76,6 +86,8 @@ export const useSettings = () => {
     setDownloadAudio,
     setInvidiousInstance,
     setVolume,
+    setMaxDuration,
+    setSearchResultLimit,
     isLoading
   }
 }
