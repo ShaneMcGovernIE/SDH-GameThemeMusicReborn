@@ -97,20 +97,31 @@ Write-Host ""
 # Download Decky CLI
 Write-Info "[5/6] Setting up Decky CLI..."
 $cliDir = Join-Path $PSScriptRoot "cli"
-$deckyPath = Join-Path $cliDir "decky.exe"
+$deckyPath = Join-Path $cliDir "decky"
+
+# Check if WSL is available
+$wslAvailable = $false
+try {
+    $wslCheck = wsl --status 2>&1
+    $wslAvailable = $true
+    Write-Success "✓ WSL detected"
+} catch {
+    Write-Warning "! WSL not detected"
+}
 
 if (-not (Test-Path $cliDir)) {
     New-Item -ItemType Directory -Path $cliDir | Out-Null
 }
 
 if (-not (Test-Path $deckyPath)) {
-    Write-Info "Downloading Decky CLI for Windows..."
-    $deckyUrl = "https://github.com/SteamDeckHomebrew/cli/releases/latest/download/decky-windows-x86_64.exe"
+    Write-Info "Downloading Decky CLI (Linux binary)..."
+    $deckyUrl = "https://github.com/SteamDeckHomebrew/cli/releases/latest/download/decky-linux-x86_64"
     try {
         Invoke-WebRequest -Uri $deckyUrl -OutFile $deckyPath
         Write-Success "✓ Decky CLI downloaded successfully"
     } catch {
         Write-Error "✗ Failed to download Decky CLI from $deckyUrl"
+        Write-Info "Please check https://github.com/SteamDeckHomebrew/cli/releases for available versions"
         exit 1
     }
 } else {
@@ -121,11 +132,33 @@ Write-Host ""
 
 # Build plugin package
 Write-Info "[6/6] Building plugin package..."
-try {
-    & $deckyPath plugin build $PSScriptRoot
-    Write-Success "✓ Plugin package built successfully"
-} catch {
-    Write-Error "✗ Failed to build plugin package"
+
+if ($wslAvailable) {
+    Write-Info "Using WSL to run Decky CLI..."
+    # Convert Windows path to WSL path
+    $wslPath = wsl wslpath -a $PSScriptRoot
+    $wslCliPath = wsl wslpath -a $deckyPath
+
+    try {
+        # Make executable and run via WSL
+        wsl chmod +x $wslCliPath
+        wsl $wslCliPath plugin build $wslPath
+        Write-Success "✓ Plugin package built successfully"
+    } catch {
+        Write-Error "✗ Failed to build plugin package via WSL"
+        exit 1
+    }
+} else {
+    Write-Error "✗ WSL is required to run Decky CLI on Windows"
+    Write-Host ""
+    Write-Info "Decky CLI does not have a native Windows binary."
+    Write-Info "Please install WSL (Windows Subsystem for Linux) to continue:"
+    Write-Host "  1. Open PowerShell as Administrator" -ForegroundColor White
+    Write-Host "  2. Run: wsl --install" -ForegroundColor White
+    Write-Host "  3. Restart your computer" -ForegroundColor White
+    Write-Host "  4. Run this script again" -ForegroundColor White
+    Write-Host ""
+    Write-Info "Or use Git Bash / Linux / macOS to build the plugin."
     exit 1
 }
 

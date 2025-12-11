@@ -6,14 +6,28 @@ This guide explains how to compile a release package for the Game Theme Music De
 
 - **Node.js** 20.x or higher ([Download](https://nodejs.org/))
 - **pnpm** version 9 (can be installed via `npm install -g pnpm`)
+- **For Windows users**: WSL (Windows Subsystem for Linux) - required because Decky CLI has no native Windows binary
+
+### Installing WSL on Windows
+
+```powershell
+# Open PowerShell as Administrator
+wsl --install
+# Restart your computer after installation
+```
 
 ## Quick Start (Windows)
 
-Use the provided PowerShell script:
+Use the provided PowerShell script (requires WSL):
 
 ```powershell
 .\build-release.ps1
 ```
+
+The script will automatically:
+- Detect if WSL is installed
+- Download the Linux binary of Decky CLI
+- Run it via WSL to build the plugin
 
 ### Script Options
 
@@ -38,14 +52,17 @@ This compiles the TypeScript/React code using Rollup (configured in `rollup.conf
 
 ### 3. Package with Decky CLI
 
-#### Windows:
+> **Note**: Decky CLI does not have a native Windows binary. Windows users must use WSL or Git Bash.
+
+#### Windows (via WSL):
 ```powershell
 # Download Decky CLI
 mkdir cli
-Invoke-WebRequest -Uri "https://github.com/SteamDeckHomebrew/cli/releases/latest/download/decky-windows-x86_64.exe" -OutFile "cli/decky.exe"
+Invoke-WebRequest -Uri "https://github.com/SteamDeckHomebrew/cli/releases/latest/download/decky-linux-x86_64" -OutFile "cli/decky"
 
-# Build plugin package
-.\cli\decky.exe plugin build .
+# Build plugin package via WSL
+wsl chmod +x ./cli/decky
+wsl ./cli/decky plugin build .
 ```
 
 #### Linux/macOS:
@@ -111,10 +128,18 @@ npm install -g pnpm
 Download and install Node.js 20.x or higher from [nodejs.org](https://nodejs.org/)
 
 ### "Decky CLI fails"
+
+**Windows users**: Decky CLI requires WSL. Install it with:
+```powershell
+wsl --install
+```
+
 Ensure you're downloading the correct binary for your platform:
-- Windows: `decky-windows-x86_64.exe`
-- Linux: `decky-linux-x86_64`
-- macOS: `decky-darwin-x86_64`
+- **Linux**: `decky-linux-x86_64` or `decky-linux-aarch64`
+- **macOS**: `decky-macOS-x86_64` or `decky-macOS-aarch64`
+- **Windows**: No native binary - use WSL with the Linux binary
+
+Check available binaries at: https://github.com/SteamDeckHomebrew/cli/releases
 
 ### Build fails with permission errors
 On Linux/macOS, ensure the Decky CLI is executable:
