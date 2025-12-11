@@ -97,15 +97,38 @@ Write-Host ""
 # Download Decky CLI
 Write-Info "[5/6] Setting up Decky CLI..."
 $cliDir = Join-Path $PSScriptRoot "cli"
-$deckyPath = Join-Path $cliDir "decky.exe"
+$deckyPath = Join-Path $cliDir "decky"
+
+# Check if WSL is available
+$wslAvailable = $false
+try {
+    $null = wsl --version 2>&1
+    $wslAvailable = $true
+} catch {
+    $wslAvailable = $false
+}
+
+if (-not $wslAvailable) {
+    Write-Error "✗ Decky CLI requires Windows Subsystem for Linux (WSL)"
+    Write-Host ""
+    Write-Info "Windows does not have a native Decky CLI binary."
+    Write-Info "Please install WSL to continue:"
+    Write-Host "  1. Run: wsl --install" -ForegroundColor White
+    Write-Host "  2. Restart your computer" -ForegroundColor White
+    Write-Host "  3. Run this script again" -ForegroundColor White
+    Write-Host ""
+    Write-Info "Alternative: Use GitHub Actions to build automatically"
+    Write-Host "  git tag v1.x.x && git push origin v1.x.x" -ForegroundColor White
+    exit 1
+}
 
 if (-not (Test-Path $cliDir)) {
     New-Item -ItemType Directory -Path $cliDir | Out-Null
 }
 
 if (-not (Test-Path $deckyPath)) {
-    Write-Info "Downloading Decky CLI for Windows..."
-    $deckyUrl = "https://github.com/SteamDeckHomebrew/cli/releases/latest/download/decky-windows-x86_64.exe"
+    Write-Info "Downloading Decky CLI (Linux binary for WSL)..."
+    $deckyUrl = "https://github.com/SteamDeckHomebrew/cli/releases/latest/download/decky-linux-x86_64"
     try {
         Invoke-WebRequest -Uri $deckyUrl -OutFile $deckyPath
         Write-Success "✓ Decky CLI downloaded successfully"
@@ -122,10 +145,17 @@ Write-Host ""
 # Build plugin package
 Write-Info "[6/6] Building plugin package..."
 try {
-    & $deckyPath plugin build $PSScriptRoot
+    # Convert Windows path to WSL path
+    $wslPath = wsl wslpath -u $deckyPath
+    $wslProjectPath = wsl wslpath -u $PSScriptRoot
+
+    # Make the binary executable and run it
+    wsl chmod +x $wslPath
+    wsl $wslPath plugin build $wslProjectPath
     Write-Success "✓ Plugin package built successfully"
 } catch {
     Write-Error "✗ Failed to build plugin package"
+    Write-Info "Error details: $_"
     exit 1
 }
 
