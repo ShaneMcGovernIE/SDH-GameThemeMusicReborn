@@ -68,13 +68,32 @@ class Plugin:
             async with self.yt_process_lock:
                 await self.yt_process.communicate()
 
-        self.yt_process = await asyncio.create_subprocess_exec(
+        # Get settings for configurable search parameters
+        settings = self.settings.getSetting("settings", {})
+        max_duration = settings.get("maxDuration", 3600)  # Default 60 minutes
+        search_limit = settings.get("searchResultLimit", 25)  # Default 25 results
+
+        logger.info(f"Search parameters - Max duration: {max_duration}s, Result limit: {search_limit}")
+
+        # Build yt-dlp command arguments
+        args = [
             ytdlp_path,
-            f"ytsearch10:{term}",
+            f"ytsearch{search_limit}:{term}",
             "-j",
             "-f", "bestaudio",
-            "--match-filters", f"duration<?{20*60}",
+        ]
+
+        # Only add duration filter if maxDuration > 0 (0 means unlimited)
+        if max_duration > 0:
+            args.extend(["--match-filters", f"duration<?{max_duration}"])
+            logger.info(f"Duration filter applied: videos must be < {max_duration} seconds ({max_duration/60:.1f} minutes)")
+        else:
+            logger.info("Duration filter disabled (unlimited)")
+
+        self.yt_process = await asyncio.create_subprocess_exec(
+            *args,
             stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
             limit=10 * 1024**2,
             env={**os.environ, 'LD_LIBRARY_PATH': '/usr/lib:/lib'},
         )
@@ -82,16 +101,36 @@ class Plugin:
 
     async def next_yt_result(self):
         async with self.yt_process_lock:
-            if (
-                not self.yt_process
-                or not (output := self.yt_process.stdout)
-                or not (line := (await output.readline()).strip())
-            ):
+            if not self.yt_process:
+                logger.warning("No yt_process available.")
+                return None
+
+            if not (output := self.yt_process.stdout):
+                logger.warning("No stdout from yt_process.")
+                return None
+
+            if not (line := (await output.readline()).strip()):
+                # Check if process ended and if there were any errors
+                if self.yt_process.returncode is not None and self.yt_process.stderr:
+                    stderr_output = await self.yt_process.stderr.read()
+                    if stderr_output:
+                        logger.error(f"yt-dlp stderr: {stderr_output.decode('utf-8', errors='ignore')}")
                 logger.info("No more results from yt_process.")
                 return None
+
             logger.debug(f"Received result line: {line[:100]}...")
-            entry = json.loads(line)
-            return self.entry_to_info(entry)
+            try:
+                entry = json.loads(line)
+                result = self.entry_to_info(entry)
+                logger.info(f"Successfully parsed result: {result.get('title', 'Unknown')} (ID: {result.get('id', 'Unknown')})")
+                return result
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse JSON from yt-dlp: {e}")
+                logger.error(f"Problematic line: {line}")
+                return None
+            except Exception as e:
+                logger.error(f"Unexpected error processing yt-dlp result: {e}")
+                return None
 
     @staticmethod
     def entry_to_info(entry):
@@ -151,15 +190,24 @@ class Plugin:
             "-f", "bestaudio",
             "-o", "%(id)s.%(ext)s",
             "-P", self.music_path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
             env={**os.environ, 'LD_LIBRARY_PATH': '/usr/lib:/lib'},
         )
-        await process.communicate()
+        stdout, stderr = await process.communicate()
 
-        original_path = os.path.join(self.music_path, f"{id}.m4a")
-        renamed_path = os.path.join(self.music_path, f"{id}.webm")
-        if os.path.exists(original_path):
-            logger.info(f"Renaming {original_path} to {renamed_path}")
-            os.rename(original_path, renamed_path)
+        if process.returncode != 0:
+            logger.error(f"yt-dlp download failed with code {process.returncode}")
+            if stderr:
+                logger.error(f"stderr: {stderr.decode('utf-8', errors='ignore')}")
+        else:
+            logger.info(f"Download completed successfully for ID: {id}")
+            if stdout:
+                logger.debug(f"stdout: {stdout.decode('utf-8', errors='ignore')}")
+
+        # Note: Removed forced m4a->webm renaming
+        # The file will keep its original format (m4a, webm, opus, etc.)
+        # This ensures compatibility with various audio formats downloaded by yt-dlp
 
     async def download_url(self, url: str, id: str):
         logger.info(f"Downloading file from URL: {url}")

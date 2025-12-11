@@ -47,7 +47,9 @@ export default function Index() {
     setUseYtDlp,
     setDownloadAudio,
     setInvidiousInstance,
-    setVolume
+    setVolume,
+    setMaxDuration,
+    setSearchResultLimit
   } = useSettings()
 
   const t = useTranslations()
@@ -208,6 +210,38 @@ export default function Index() {
             }}
           />
         </PanelSectionRow>
+        {settings.useYtDlp && (
+          <>
+            <PanelSectionRow>
+              <SliderField
+                label="Search Result Limit"
+                description="Number of results to fetch from YouTube (10-100)"
+                value={settings.searchResultLimit}
+                onChange={(newVal: number) => {
+                  setSearchResultLimit(newVal)
+                }}
+                min={10}
+                max={100}
+                step={5}
+                editableValue
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <SliderField
+                label="Max Duration"
+                description="Maximum video duration in minutes (0 = unlimited)"
+                value={settings.maxDuration / 60}
+                onChange={(newVal: number) => {
+                  setMaxDuration(newVal * 60)
+                }}
+                min={0}
+                max={120}
+                step={5}
+                editableValue
+              />
+            </PanelSectionRow>
+          </>
+        )}
         {!settings.useYtDlp && (
           <PanelSectionRow>
             <DropdownItem
